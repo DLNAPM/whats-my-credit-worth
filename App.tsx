@@ -30,6 +30,7 @@ import StockTickerBanner from './components/StockTickerBanner';
 import UserProfileModal from './components/UserProfileModal';
 import NextStepsSyncModal from './components/NextStepsSyncModal';
 import AccountLinkingModal from './components/AccountLinkingModal';
+import InactivityGuard, { AUTO_LOGOFF_STORAGE_KEY } from './components/InactivityGuard';
 import { ShieldAlertIcon } from './components/ui/Icons';
 
 /**
@@ -125,7 +126,7 @@ const SnapshotLoader: React.FC<{ snapshotId: string }> = ({ snapshotId }) => {
 
 const MainApp: React.FC<{ view: View; setView: (v: View) => void }> = ({ view, setView }) => {
   const { financialData, getMonthData, importData, exportData, hasData, exportTemplateData, saveData, saveStatus, refreshCounter } = useFinancialData();
-  const { user, isSuperUser, logout, upgradeToPremium, showStockBanner, accountType, businessName, businessType } = useAuth();
+  const { user, isSuperUser, logout, upgradeToPremium, showStockBanner, accountType, businessName, businessType, inactivityTimeoutMinutes } = useAuth();
   const [currentMonthYear, setCurrentMonthYear] = useState(getCurrentMonthYear());
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -181,6 +182,11 @@ const MainApp: React.FC<{ view: View; setView: (v: View) => void }> = ({ view, s
   };
   
   const handleLogout = async () => {
+    try {
+      sessionStorage.removeItem(AUTO_LOGOFF_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     await logout(); 
   };
 
@@ -402,6 +408,11 @@ const MainApp: React.FC<{ view: View; setView: (v: View) => void }> = ({ view, s
           userId={user?.uid}
           userEmail={user?.email || undefined}
           onOpenMembership={() => setIsChatbotMembershipOpen(true)}
+        />
+
+        <InactivityGuard
+          timeoutMinutes={inactivityTimeoutMinutes}
+          onAutoLogout={logout}
         />
 
         <input

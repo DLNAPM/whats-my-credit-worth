@@ -1,8 +1,9 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { HelpCircleIcon, PlayCircleIcon, CheckIcon, SparklesIcon, InfoIcon, FeatureShieldIcon, DeleteIcon, AlertTriangleIcon } from './ui/Icons';
 import PromotionalVideo from './ui/PromotionalVideo';
+import { AUTO_LOGOFF_STORAGE_KEY } from './InactivityGuard';
 
 const GoogleIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
     <svg className={className} viewBox="0 0 48 48">
@@ -34,6 +35,22 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onViewPrivacy }) => {
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
+  const [autoLogoffMinutes, setAutoLogoffMinutes] = useState<number | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(AUTO_LOGOFF_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.minutes === 'number') {
+          setAutoLogoffMinutes(parsed.minutes);
+        }
+        sessionStorage.removeItem(AUTO_LOGOFF_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage parsing issues
+    }
+  }, []);
 
   const handleGoogleLogin = async () => {
     if (isAuthenticating) return;
@@ -116,6 +133,27 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onViewPrivacy }) => {
                     The comprehensive, private way to track your assets, liabilities, and credit scores across all major bureaus.
                 </p>
                 
+                {autoLogoffMinutes !== null && (
+                    <div className="mb-6 max-w-xl mx-auto p-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-sm flex items-start justify-between gap-3 text-left animate-fade-in">
+                        <div className="flex items-start gap-2.5">
+                            <AlertTriangleIcon className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                            <div>
+                                <p className="font-bold">Automatically Logged Off Due to Inactivity</p>
+                                <p className="text-xs text-amber-800 mt-0.5">
+                                    Your session ended after {autoLogoffMinutes} {autoLogoffMinutes === 1 ? 'minute' : 'minutes'} of inactivity and the 2-minute logoff notice expired. Sign back in to continue.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setAutoLogoffMinutes(null)}
+                            className="text-xs font-semibold text-amber-700 hover:text-amber-900 shrink-0"
+                        >
+                            Dismiss
+                        </button>
+                    </div>
+                )}
+
                 {authError && (
                     <div className="mb-6 p-4 bg-red-50 border border-red-100 text-red-600 rounded-xl text-sm font-medium animate-fade-in">
                         {authError}

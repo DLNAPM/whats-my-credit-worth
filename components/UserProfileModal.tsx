@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../contexts/AuthContext';
+import {
+  useAuth,
+  MIN_INACTIVITY_TIMEOUT_MINUTES,
+  MAX_INACTIVITY_TIMEOUT_MINUTES,
+} from '../contexts/AuthContext';
 import Button from './ui/Button';
-import { CloseIcon, CheckIcon, SparklesIcon, FeatureShieldIcon, DeleteIcon } from './ui/Icons';
+import { CloseIcon, CheckIcon, SparklesIcon, FeatureShieldIcon } from './ui/Icons';
 import type { AccountType } from '../types';
 
 interface UserProfileModalProps {
@@ -15,6 +19,8 @@ const POPULAR_TICKERS = ['AAPL', 'NVDA', 'MSFT', 'GOOGL', 'AMZN', 'TSLA', 'META'
 
 const BUSINESS_ENTITY_TYPES = ['LLC', 'S-Corporation', 'C-Corporation', 'Sole Proprietorship', 'Partnership', 'Non-Profit'];
 
+const INACTIVITY_PRESETS = [5, 10, 15, 30, 60];
+
 const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose, onOpenMembership, onOpenLinkedAccounts }) => {
   const { 
     user, 
@@ -27,7 +33,9 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose, on
     accountType: currentAccountType,
     businessName: currentBusinessName,
     businessType: currentBusinessType,
-    updateAccountType
+    updateAccountType,
+    inactivityTimeoutMinutes: currentInactivityTimeout,
+    updateInactivityTimeout
   } = useAuth();
 
   const [tickers, setTickers] = useState<string[]>([]);
@@ -35,6 +43,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose, on
   const [selectedAccountType, setSelectedAccountType] = useState<AccountType>('personal');
   const [bizName, setBizName] = useState<string>('');
   const [bizType, setBizType] = useState<string>('LLC');
+  const [timeoutMinutesInput, setTimeoutMinutesInput] = useState<string>('15');
   const [inputTicker, setInputTicker] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -56,7 +65,10 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose, on
     if (currentBusinessType) {
       setBizType(currentBusinessType);
     }
-  }, [savedTickers, showStockBanner, currentAccountType, currentBusinessName, currentBusinessType, isOpen]);
+    if (typeof currentInactivityTimeout === 'number') {
+      setTimeoutMinutesInput(String(currentInactivityTimeout));
+    }
+  }, [savedTickers, showStockBanner, currentAccountType, currentBusinessName, currentBusinessType, currentInactivityTimeout, isOpen]);
 
   if (!isOpen) return null;
 
@@ -89,6 +101,18 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose, on
   };
 
   const handleSave = async () => {
+    const parsedTimeout = Math.round(Number(timeoutMinutesInput));
+    if (
+      !Number.isFinite(parsedTimeout) ||
+      parsedTimeout < MIN_INACTIVITY_TIMEOUT_MINUTES ||
+      parsedTimeout > MAX_INACTIVITY_TIMEOUT_MINUTES
+    ) {
+      setError(
+        `Inactivity auto-logoff timeout must be between ${MIN_INACTIVITY_TIMEOUT_MINUTES} and ${MAX_INACTIVITY_TIMEOUT_MINUTES} minutes.`
+      );
+      return;
+    }
+
     setIsSaving(true);
     setError(null);
     try {
@@ -98,7 +122,9 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose, on
         businessName: bizName.trim(),
         businessType: bizType
       });
-      setSuccessMsg("Profile, account type & banner preferences saved successfully!");
+      await updateInactivityTimeout(parsedTimeout);
+      setTimeoutMinutesInput(String(parsedTimeout));
+      setSuccessMsg("Profile, security timeout & display preferences saved successfully!");
       setTimeout(() => {
         setSuccessMsg(null);
       }, 3000);
@@ -360,6 +386,79 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose, on
                 }`}
               />
             </button>
+          </div>
+
+          {/* Session Security & Inactivity Auto-Logoff */}
+          <div className="bg-gray-50 dark:bg-gray-800/60 p-4 rounded-2xl border border-gray-200 dark:border-gray-700/80 space-y-3.5">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5">
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="9" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v5l3 2" />
+                </svg>
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h4 className="font-bold text-sm text-gray-900 dark:text-white">
+                    Inactivity Auto-Logoff Timer
+                  </h4>
+                  <span className="text-xs font-mono tabular-nums font-bold text-brand-primary dark:text-blue-400">
+                    {timeoutMinutesInput || currentInactivityTimeout} min + 2 min notice
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">
+                  Automatically protect your financial session after inactivity. A 2-minute warning notice appears before logoff so you can click OK to stay signed in.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {INACTIVITY_PRESETS.map((preset) => {
+                  const isActive = Number(timeoutMinutesInput) === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setTimeoutMinutesInput(String(preset));
+                      }}
+                      className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 font-mono tabular-nums ${
+                        isActive
+                          ? 'bg-brand-primary text-white border-brand-primary shadow-sm'
+                          : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-brand-primary'
+                      }`}
+                    >
+                      {preset}m
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <label
+                  htmlFor="inactivity-timeout-minutes"
+                  className="text-xs font-semibold text-gray-600 dark:text-gray-400 whitespace-nowrap"
+                >
+                  Custom:
+                </label>
+                <input
+                  id="inactivity-timeout-minutes"
+                  type="number"
+                  min={MIN_INACTIVITY_TIMEOUT_MINUTES}
+                  max={MAX_INACTIVITY_TIMEOUT_MINUTES}
+                  step={1}
+                  value={timeoutMinutesInput}
+                  onChange={(e) => {
+                    setError(null);
+                    setTimeoutMinutesInput(e.target.value);
+                  }}
+                  className="w-20 px-2.5 py-1.5 text-xs font-mono tabular-nums font-bold text-right bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                />
+                <span className="text-xs text-gray-500 dark:text-gray-400">min</span>
+              </div>
+            </div>
           </div>
 
           {/* Saved Tickers Section */}

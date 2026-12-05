@@ -224,6 +224,7 @@ export interface AppUser extends User {
   accountType?: AccountType;
   businessName?: string;
   businessType?: string;
+  inactivityTimeoutMinutes?: number;
 }
 
 export interface SavedAdvisorRequest {

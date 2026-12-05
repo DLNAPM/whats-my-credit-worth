@@ -27,6 +27,7 @@ interface AuthContextType {
   accountType: AccountType;
   businessName: string;
   businessType: string;
+  inactivityTimeoutMinutes: number;
   loginWithGoogle: () => Promise<void>;
   loginAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
@@ -36,6 +37,7 @@ interface AuthContextType {
   updateSavedTickers: (tickers: string[]) => Promise<void>;
   updateShowStockBanner: (enabled: boolean) => Promise<void>;
   updateAccountType: (type: AccountType, details?: { businessName?: string; businessType?: string }) => Promise<void>;
+  updateInactivityTimeout: (minutes: number) => Promise<void>;
 }
 
 const SUPER_USER_EMAILS = [
@@ -44,6 +46,17 @@ const SUPER_USER_EMAILS = [
 ];
 
 const DEFAULT_TICKERS = ['AAPL', 'NVDA', 'MSFT', 'AMZN', 'TSLA'];
+export const DEFAULT_INACTIVITY_TIMEOUT_MINUTES = 15;
+export const MIN_INACTIVITY_TIMEOUT_MINUTES = 1;
+export const MAX_INACTIVITY_TIMEOUT_MINUTES = 240;
+
+const sanitizeInactivityMinutes = (value: unknown): number => {
+  const parsed = Math.round(Number(value));
+  if (!Number.isFinite(parsed) || parsed < MIN_INACTIVITY_TIMEOUT_MINUTES) {
+    return DEFAULT_INACTIVITY_TIMEOUT_MINUTES;
+  }
+  return Math.min(MAX_INACTIVITY_TIMEOUT_MINUTES, parsed);
+};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -57,6 +70,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [accountType, setAccountType] = useState<AccountType>('personal');
   const [businessName, setBusinessName] = useState<string>('');
   const [businessType, setBusinessType] = useState<string>('LLC');
+  const [inactivityTimeoutMinutes, setInactivityTimeoutMinutes] = useState<number>(DEFAULT_INACTIVITY_TIMEOUT_MINUTES);
 
   const isSuperUser = user?.email ? SUPER_USER_EMAILS.includes(user.email) : false;
 
@@ -113,6 +127,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const localBizType = localStorage.getItem(`biz_type_${firebaseUser.uid}`);
         if (localBizType) setBusinessType(localBizType);
 
+        const localInactivityTimeout = localStorage.getItem(`inactivity_timeout_${firebaseUser.uid}`);
+        if (localInactivityTimeout !== null) {
+          setInactivityTimeoutMinutes(sanitizeInactivityMinutes(localInactivityTimeout));
+        } else {
+          setInactivityTimeoutMinutes(DEFAULT_INACTIVITY_TIMEOUT_MINUTES);
+        }
+
         // 3. Check Firestore (Source of Truth)
         if (!isAdmin) {
             try {
@@ -162,6 +183,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                       setBusinessType(data.businessType);
                       localStorage.setItem(`biz_type_${firebaseUser.uid}`, data.businessType);
                     }
+
+                    if (typeof data.inactivityTimeoutMinutes === 'number') {
+                      const cleanTimeout = sanitizeInactivityMinutes(data.inactivityTimeoutMinutes);
+                      setInactivityTimeoutMinutes(cleanTimeout);
+                      localStorage.setItem(`inactivity_timeout_${firebaseUser.uid}`, String(cleanTimeout));
+                    }
                     
                     // Update last login
                     await setDoc(userDocRef, { 
@@ -178,6 +205,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                       savedTickers: DEFAULT_TICKERS,
                       showStockBanner: true,
                       accountType: 'personal',
+                      inactivityTimeoutMinutes: DEFAULT_INACTIVITY_TIMEOUT_MINUTES,
                       createdAt: new Date().toISOString(),
                       lastLogin: new Date().toISOString()
                     });
@@ -204,6 +232,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                   }
                   if (data?.businessName) setBusinessName(data.businessName);
                   if (data?.businessType) setBusinessType(data.businessType);
+                  if (typeof data?.inactivityTimeoutMinutes === 'number') {
+                    const cleanTimeout = sanitizeInactivityMinutes(data.inactivityTimeoutMinutes);
+                    setInactivityTimeoutMinutes(cleanTimeout);
+                    localStorage.setItem(`inactivity_timeout_${firebaseUser.uid}`, String(cleanTimeout));
+                  }
                 }
                 await setDoc(userDocRef, {
                     email: firebaseUser.email,
@@ -219,6 +252,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       } else {
         setUser(null);
         setIsPremium(false);
+        setInactivityTimeoutMinutes(DEFAULT_INACTIVITY_TIMEOUT_MINUTES);
       }
       setLoading(false);
     });
@@ -398,6 +432,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  const updateInactivityTimeout = async (minutes: number) => {
+    const cleanTimeout = sanitizeInactivityMinutes(minutes);
+    setInactivityTimeoutMinutes(cleanTimeout);
+
+    if (user?.uid) {
+      localStorage.setItem(`inactivity_timeout_${user.uid}`, String(cleanTimeout));
+      if (!user.isMock && user.email) {
+        try {
+          const userDocRef = doc(db, 'users', user.uid);
+          await setDoc(userDocRef, { inactivityTimeoutMinutes: cleanTimeout }, { merge: true });
+        } catch (err) {
+          console.error("Failed to save inactivity timeout to Firestore:", err);
+        }
+      }
+    } else {
+      localStorage.setItem('inactivity_timeout_guest', String(cleanTimeout));
+    }
+  };
+
   const value = { 
     user, 
     loading, 
@@ -409,6 +462,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     accountType,
     businessName,
     businessType,
+    inactivityTimeoutMinutes,
     loginWithGoogle, 
     loginAsGuest, 
     logout,
@@ -417,7 +471,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     deleteUserAccount,
     updateSavedTickers,
     updateShowStockBanner,
-    updateAccountType
+    updateAccountType,
+    updateInactivityTimeout
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

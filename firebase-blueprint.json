@@ -32,6 +32,10 @@
         "lastLogin": {
           "type": "string",
           "description": "Last login timestamp"
+        },
+        "inactivityTimeoutMinutes": {
+          "type": "number",
+          "description": "Configured minutes of inactivity before showing the 2-minute auto-logoff warning (1-240)"
         }
       },
       "required": ["email"]
