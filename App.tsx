@@ -229,6 +229,8 @@ const MainApp: React.FC<{ view: View; setView: (v: View) => void }> = ({ view, s
               currentMonthYear={currentMonthYear}
               accountType={accountType}
               businessName={businessName}
+              userEmail={user?.email || undefined}
+              displayName={user?.displayName || undefined}
               onEditMonth={(targetMonth) => {
                 setCurrentMonthYear(targetMonth);
                 setIsEditorOpen(true);

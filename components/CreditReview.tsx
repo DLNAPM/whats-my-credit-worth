@@ -21,13 +21,25 @@ import {
   type ReviewBullet,
   type CreditRecommendation,
 } from '../utils/creditReviewEngine';
-import { FeatureShieldIcon, SparklesIcon, EditIcon } from './ui/Icons';
+import {
+  FeatureShieldIcon,
+  SparklesIcon,
+  EditIcon,
+  DownloadIcon,
+  PrinterIcon,
+} from './ui/Icons';
+import {
+  exportCreditReviewToPDF,
+  printCreditReviewReport,
+} from '../utils/creditReviewPdf';
 
 interface CreditReviewProps {
   allData: FinancialData;
   currentMonthYear: string;
   accountType?: AccountType;
   businessName?: string;
+  userEmail?: string;
+  displayName?: string;
   onEditMonth: (monthYear: string) => void;
   onOpenMembership: () => void;
 }
@@ -445,13 +457,17 @@ const CreditReview: React.FC<CreditReviewProps> = ({
   currentMonthYear,
   accountType = 'personal',
   businessName,
+  userEmail,
+  displayName,
   onEditMonth,
   onOpenMembership,
 }) => {
-  const { isPremium } = useAuth();
+  const { user, isPremium } = useAuth();
   const [selectedQuarterKey, setSelectedQuarterKey] = useState<string>('');
   const [selectedAnchorMonth, setSelectedAnchorMonth] = useState<string>('');
   const [activeFilter, setActiveFilter] = useState<FilterView>('all');
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   const savedMonthsAsc = useMemo(
     () => Object.keys(allData).filter(isValidMonthYear).sort(),
@@ -518,6 +534,49 @@ const CreditReview: React.FC<CreditReviewProps> = ({
     });
   }, [savedMonthsAsc, allData]);
 
+  const buildExportPayload = () => {
+    if (!activeQuarter) return null;
+    return {
+      activeQuarter,
+      quarterlyReviews,
+      comparisons,
+      trendPoints: trendChartData,
+      anchorMonthYear: effectiveAnchorMonth,
+      savedMonthsCount: savedMonthsAsc.length,
+      accountType,
+      businessName,
+      userEmail: userEmail || user?.email || undefined,
+      displayName: displayName || user?.displayName || undefined,
+    };
+  };
+
+  const handleSavePdf = () => {
+    const payload = buildExportPayload();
+    if (!payload || isExportingPdf) return;
+    setIsExportingPdf(true);
+    setExportMessage(null);
+    // Defer one tick so the exporting state renders cleanly before jsPDF work runs
+    setTimeout(() => {
+      try {
+        exportCreditReviewToPDF(payload);
+        setExportMessage(`Saved ${activeQuarter?.label} Credit Review PDF report.`);
+        setTimeout(() => setExportMessage(null), 4000);
+      } catch (err) {
+        console.error('Credit Review PDF export error:', err);
+        setExportMessage('Unable to generate PDF report. Please try printing instead.');
+      } finally {
+        setIsExportingPdf(false);
+      }
+    }, 30);
+  };
+
+  const handlePrintReport = () => {
+    const payload = buildExportPayload();
+    if (!payload) return;
+    setExportMessage(null);
+    printCreditReviewReport(payload);
+  };
+
   // PREMIUM ACCESS GATE
   if (!isPremium) {
     return (
@@ -564,10 +623,10 @@ const CreditReview: React.FC<CreditReviewProps> = ({
             </div>
             <div className="space-y-1.5">
               <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-                04. Tailored Future Credit Playbook
+                04. Tailored Playbook &amp; Executive PDF Report
               </h3>
               <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
-                Exact dollar paydown targets, statement-date AZEO strategies, soft-pull limit increase timing, and DTI action steps derived from your own accounts.
+                Exact dollar paydown targets, statement-date AZEO steps, DTI guidance, plus one-click Print and multi-page Professional PDF Report exports.
               </p>
             </div>
           </div>
@@ -647,38 +706,67 @@ const CreditReview: React.FC<CreditReviewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {activeQuarter.monthsIncluded.length > 1 && (
-              <div className="flex items-center gap-2">
-                <label
-                  htmlFor="credit-review-anchor-month"
-                  className="text-xs font-medium text-gray-600 dark:text-gray-400 whitespace-nowrap"
-                >
-                  Review Month
-                </label>
-                <select
-                  id="credit-review-anchor-month"
-                  value={effectiveAnchorMonth}
-                  onChange={(e) => setSelectedAnchorMonth(e.target.value)}
-                  className="px-3 py-2 text-xs font-semibold bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-brand-primary"
-                >
-                  {[...activeQuarter.monthsIncluded].reverse().map((m) => (
-                    <option key={m} value={m}>
-                      {formatMonthYear(m, 'long')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+          <div className="flex flex-col items-start lg:items-end gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {activeQuarter.monthsIncluded.length > 1 && (
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="credit-review-anchor-month"
+                    className="text-xs font-medium text-gray-600 dark:text-gray-400 whitespace-nowrap"
+                  >
+                    Review Month
+                  </label>
+                  <select
+                    id="credit-review-anchor-month"
+                    value={effectiveAnchorMonth}
+                    onChange={(e) => setSelectedAnchorMonth(e.target.value)}
+                    className="px-3 py-2 text-xs font-semibold bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                  >
+                    {[...activeQuarter.monthsIncluded].reverse().map((m) => (
+                      <option key={m} value={m}>
+                        {formatMonthYear(m, 'long')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
-            <button
-              type="button"
-              onClick={() => onEditMonth(effectiveAnchorMonth)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-primary hover:bg-brand-secondary rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <EditIcon className="w-3.5 h-3.5" />
-              <span>Edit {formatMonthYear(effectiveAnchorMonth, 'short')} Data</span>
-            </button>
+              <button
+                type="button"
+                onClick={handlePrintReport}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                title="Print complete Quarterly Credit Review Report"
+              >
+                <PrinterIcon className="w-3.5 h-3.5" />
+                <span>Print Report</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSavePdf}
+                disabled={isExportingPdf}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-primary hover:bg-brand-secondary disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                title="Download complete multi-page Quarterly Credit Review PDF Report"
+              >
+                <DownloadIcon className="w-3.5 h-3.5" />
+                <span>{isExportingPdf ? 'Generating PDF...' : 'Save PDF Report'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onEditMonth(effectiveAnchorMonth)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200 bg-gray-100 dark:bg-gray-700/80 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <EditIcon className="w-3.5 h-3.5" />
+                <span>Edit {formatMonthYear(effectiveAnchorMonth, 'short')}</span>
+              </button>
+            </div>
+
+            {exportMessage && (
+              <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                {exportMessage}
+              </p>
+            )}
           </div>
         </div>
 
