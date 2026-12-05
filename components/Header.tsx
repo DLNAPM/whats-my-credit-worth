@@ -81,15 +81,29 @@ const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
         
-        <div className="flex items-center justify-center gap-4">
-            <div className="flex items-center gap-4">
+        <div className="flex items-center justify-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2 shrink-0">
                 <button onClick={onPreviousMonth} className="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"><ChevronLeftIcon /></button>
-                <span className="font-semibold text-lg w-32 text-center text-gray-900 dark:text-gray-100">{formatMonthYear(currentMonthYear)}</span>
+                <span className="font-semibold text-base sm:text-lg w-32 text-center text-gray-900 dark:text-gray-100 whitespace-nowrap">{formatMonthYear(currentMonthYear)}</span>
                 <button onClick={onNextMonth} className="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"><ChevronRightIcon /></button>
             </div>
             <div className="flex items-center bg-gray-100 dark:bg-gray-700 p-1 rounded-lg">
-            {(['dashboard', 'reports', ...(isSuperUser ? ['admin'] : [])] as View[]).map(v => (
-                <button key={v} onClick={() => setView(v)} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors capitalize ${view === v ? 'bg-brand-primary text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-brand-light'}`}>{v}</button>
+            {([
+              { id: 'dashboard' as View, label: 'Dashboard', premium: false },
+              { id: 'credit-review' as View, label: 'Credit Review', premium: true },
+              { id: 'reports' as View, label: 'Reports', premium: false },
+              ...(isSuperUser ? [{ id: 'admin' as View, label: 'Admin', premium: false }] : []),
+            ]).map(item => (
+                <button
+                  key={item.id}
+                  onClick={() => setView(item.id)}
+                  className={`px-3 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1 ${view === item.id ? 'bg-brand-primary text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-brand-light dark:hover:bg-gray-600'}`}
+                >
+                  <span>{item.label}</span>
+                  {item.premium && (
+                    <GoldAsterisk className={view === item.id ? 'text-amber-300 drop-shadow-none' : ''} />
+                  )}
+                </button>
             ))}
             </div>
         </div>

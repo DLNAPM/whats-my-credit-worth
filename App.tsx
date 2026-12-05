@@ -7,6 +7,7 @@ import { useFinancialData } from './hooks/useFinancialData';
 import { getCurrentMonthYear, getNextMonthYear, getPreviousMonthYear } from './utils/helpers';
 import type { View, MonthlyData } from './types';
 import Reports from './components/Reports';
+import CreditReview from './components/CreditReview';
 import UploadHelpModal from './components/UploadHelpModal';
 import ShareModal from './components/ShareModal';
 import Snapshot from './components/Snapshot';
@@ -221,6 +222,20 @@ const MainApp: React.FC<{ view: View; setView: (v: View) => void }> = ({ view, s
               onOpenLinkedAccounts={() => setIsAccountLinkingOpen(true)}
             />
           )}
+          {view === 'credit-review' && (
+            <CreditReview
+              key={`credit-review-${refreshCounter}`}
+              allData={financialData}
+              currentMonthYear={currentMonthYear}
+              accountType={accountType}
+              businessName={businessName}
+              onEditMonth={(targetMonth) => {
+                setCurrentMonthYear(targetMonth);
+                setIsEditorOpen(true);
+              }}
+              onOpenMembership={() => setIsChatbotMembershipOpen(true)}
+            />
+          )}
           {view === 'reports' && (
             <Reports 
               key={`reports-${refreshCounter}`} 
@@ -421,6 +436,7 @@ function App() {
     if (typeof window !== 'undefined') {
       const hash = window.location.hash.toLowerCase();
       const path = window.location.pathname.toLowerCase();
+      if (hash.startsWith('#/credit-review') || path === '/credit-review') return 'credit-review';
       if (hash.startsWith('#/reports') || path === '/reports') return 'reports';
       if (hash.startsWith('#/privacy') || path === '/privacy') return 'privacy';
     }
@@ -432,6 +448,8 @@ function App() {
     const handleLocationChange = () => {
       if (checkIsAdminRoute()) {
         setView('admin');
+      } else if (window.location.hash.startsWith('#/credit-review') || window.location.pathname === '/credit-review') {
+        setView('credit-review');
       } else if (window.location.hash.startsWith('#/reports') || window.location.pathname === '/reports') {
         setView('reports');
       } else if (window.location.hash.startsWith('#/privacy') || window.location.pathname === '/privacy') {
@@ -457,6 +475,8 @@ function App() {
         // Keep existing query params if present (e.g. ?incident=...)
         const currentSearch = window.location.search || '';
         window.location.hash = `#/admin${currentSearch}`;
+      } else if (nextView === 'credit-review') {
+        window.location.hash = `#/credit-review`;
       } else if (nextView === 'reports') {
         window.location.hash = `#/reports`;
       } else if (nextView === 'privacy') {

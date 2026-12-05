@@ -49,6 +49,7 @@ const MembershipModal: React.FC<MembershipModalProps> = ({ isOpen, onClose }) =>
           <div className="space-y-4">
             {[
               { icon: <SimulationIcon />, text: 'Run Simulations & Predict Scores*' },
+              { icon: <CheckIcon />, text: 'Quarterly Credit Reviews (1M, 3M, 6M & 1Y)*' },
               { icon: <SparklesIcon />, text: 'AI Deep Dive & Advisor Insights*' },
               { icon: <span className="text-base">🔗</span>, text: 'Link & Merge Spouse or Business Gmail Accounts*' },
               { icon: <DownloadIcon />, text: 'Export PDF Reports & High-Res Printing*' },
